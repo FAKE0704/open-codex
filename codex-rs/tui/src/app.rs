@@ -347,6 +347,10 @@ impl App {
             AppEvent::UpdateSandboxPolicy(policy) => {
                 self.chat_widget.set_sandbox_policy(policy);
             }
+            AppEvent::UpdateModelProvider(provider_id) => {
+                self.chat_widget.set_model_provider(&provider_id);
+                self.config.model_provider_id = provider_id.clone();
+            }
         }
         Ok(true)
     }

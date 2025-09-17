@@ -1121,6 +1121,16 @@ fn default_model() -> String {
     OPENAI_DEFAULT_MODEL.to_string()
 }
 
+/// Get the default model for a given provider ID
+pub fn default_model_for_provider(provider_id: &str) -> String {
+    match provider_id {
+        "openai" => OPENAI_DEFAULT_MODEL.to_string(),
+        "oss" => "gpt-oss-20b".to_string(),
+        "deepseek" => "deepseek-chat".to_string(),
+        _ => OPENAI_DEFAULT_MODEL.to_string(), // Fallback to OpenAI default
+    }
+}
+
 fn default_review_model() -> String {
     OPENAI_DEFAULT_REVIEW_MODEL.to_string()
 }

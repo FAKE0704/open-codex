@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use codex_core::config::Config;
+use codex_core::config::default_model_for_provider;
 use codex_core::config_types::Notifications;
 use codex_core::protocol::AgentMessageDeltaEvent;
 use codex_core::protocol::AgentMessageEvent;
@@ -1232,6 +1233,8 @@ impl ChatWidget {
         let presets: Vec<ModelPreset> = builtin_model_presets(auth_mode);
 
         let mut items: Vec<SelectionItem> = Vec::new();
+
+        // Add built-in presets first
         for preset in presets.iter() {
             let name = preset.label.to_string();
             let description = Some(preset.description.to_string());
@@ -1274,9 +1277,42 @@ impl ChatWidget {
             });
         }
 
+        // Add configured model providers (excluding built-in OpenAI providers)
+        for (provider_id, provider_info) in &self.config.model_providers {
+            // Skip built-in OpenAI providers to avoid duplication
+            if provider_id == "openai" || provider_id == "openai-chat-completions" {
+                continue;
+            }
+
+            let name = provider_info.name.clone();
+            let description = Some(format!("Custom provider: {}", provider_id));
+            let is_current = self.config.model_provider_id == *provider_id;
+            let provider_id_clone = provider_id.clone();
+            let actions: Vec<SelectionAction> = vec![Box::new(move |tx| {
+                let default_model = default_model_for_provider(&provider_id_clone);
+                tx.send(AppEvent::CodexOp(Op::OverrideTurnContext {
+                    cwd: None,
+                    approval_policy: None,
+                    sandbox_policy: None,
+                    model: Some(default_model.clone()),
+                    effort: None,
+                    summary: None,
+                }));
+                tx.send(AppEvent::UpdateModelProvider(provider_id_clone.clone()));
+                tx.send(AppEvent::UpdateModel(default_model));
+                tracing::info!("Switched to model provider: {}", provider_id_clone);
+            })];
+            items.push(SelectionItem {
+                name,
+                description,
+                is_current,
+                actions,
+            });
+        }
+
         self.bottom_pane.show_selection_view(
             "Select model and reasoning level".to_string(),
-            Some("Switch between OpenAI models for this and future Codex CLI session".to_string()),
+            Some("Switch between available models and providers for this session".to_string()),
             Some("Press Enter to confirm or Esc to go back".to_string()),
             items,
         );
@@ -1342,6 +1378,28 @@ impl ChatWidget {
     pub(crate) fn set_model(&mut self, model: &str) {
         self.session_header.set_model(model);
         self.config.model = model.to_string();
+    }
+
+    /// Set the model provider in the widget's config copy.
+    pub(crate) fn set_model_provider(&mut self, provider_id: &str) {
+        self.config.model_provider_id = provider_id.to_string();
+
+        // Also update the actual provider configuration
+        if let Some(provider_info) = self.config.model_providers.get(provider_id) {
+            self.config.model_provider = provider_info.clone();
+        }
+
+        // Send OverrideTurnContext operation to actually switch the provider
+        let default_model = default_model_for_provider(provider_id);
+        self.config.model = default_model.clone();
+        self.submit_op(Op::OverrideTurnContext {
+            cwd: None,
+            approval_policy: None,
+            sandbox_policy: None,
+            model: Some(default_model),
+            effort: None,
+            summary: None,
+        });
     }
 
     pub(crate) fn add_info_message(&mut self, message: String, hint: Option<String>) {
