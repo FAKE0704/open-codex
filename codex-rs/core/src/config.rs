@@ -1925,6 +1925,7 @@ trust_level = "trusted"
 mod notifications_tests {
     use crate::config_types::Notifications;
     use serde::Deserialize;
+    use super::default_model_for_provider;
 
     #[derive(Deserialize, Debug, PartialEq)]
     struct TuiTomlTest {
@@ -1961,5 +1962,13 @@ mod notifications_tests {
             parsed.tui.notifications,
             Notifications::Custom(ref v) if v == &vec!["foo".to_string()]
         ));
+    }
+
+    #[test]
+    fn test_default_model_for_provider() {
+        assert_eq!(default_model_for_provider("openai"), "gpt-5");
+        assert_eq!(default_model_for_provider("oss"), "gpt-oss-20b");
+        assert_eq!(default_model_for_provider("deepseek"), "deepseek-chat");
+        assert_eq!(default_model_for_provider("unknown"), "gpt-5"); // Fallback to OpenAI default
     }
 }

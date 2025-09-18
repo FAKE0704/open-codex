@@ -1897,3 +1897,90 @@ printf 'fenced within fenced\n'
     let visual = vt_lines.join("\n");
     assert_snapshot!(visual);
 }
+
+#[test]
+fn set_model_provider_updates_config_and_sends_override_op() {
+    let (mut chat, _rx, mut op_rx) = make_chatwidget_manual();
+
+    // Set up a mock provider configuration
+    let provider_info = codex_core::ModelProviderInfo {
+        name: "Test Provider".to_string(),
+        base_url: Some("https://api.test.com/v1".to_string()),
+        env_key: Some("TEST_API_KEY".to_string()),
+        env_key_instructions: None,
+        wire_api: codex_core::WireApi::Chat,
+        query_params: None,
+        http_headers: None,
+        env_http_headers: None,
+        request_max_retries: None,
+        stream_max_retries: None,
+        stream_idle_timeout_ms: None,
+        requires_openai_auth: false,
+    };
+
+    // Add the provider to config
+    chat.config.model_providers.insert("test-provider".to_string(), provider_info.clone());
+
+    // Call set_model_provider
+    chat.set_model_provider("test-provider");
+
+    // Verify config was updated
+    assert_eq!(chat.config.model_provider_id, "test-provider");
+    assert_eq!(chat.config.model_provider, provider_info);
+
+    // Check that OverrideTurnContext op was sent
+    let op = op_rx.try_recv().expect("expected OverrideTurnContext op");
+    match op {
+        Op::OverrideTurnContext { model, .. } => {
+            assert_eq!(model, Some("gpt-5".to_string())); // Default model for unknown providers
+        }
+        _ => panic!("expected OverrideTurnContext op, got {:?}", op),
+    }
+}
+
+#[test]
+fn set_model_provider_updates_model_name_for_known_providers() {
+    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+
+    // Test with Deepseek provider
+    let deepseek_info = codex_core::ModelProviderInfo {
+        name: "Deepseek".to_string(),
+        base_url: Some("https://api.deepseek.com/v1".to_string()),
+        env_key: Some("DEEPSEEK_API_KEY".to_string()),
+        env_key_instructions: None,
+        wire_api: codex_core::WireApi::Chat,
+        query_params: None,
+        http_headers: None,
+        env_http_headers: None,
+        request_max_retries: None,
+        stream_max_retries: None,
+        stream_idle_timeout_ms: None,
+        requires_openai_auth: false,
+    };
+
+    // Add Deepseek provider to config
+    chat.config.model_providers.insert("deepseek".to_string(), deepseek_info);
+
+    // Call set_model_provider
+    chat.set_model_provider("deepseek");
+
+    // Verify model name was updated to deepseek-chat
+    assert_eq!(chat.config.model, "deepseek-chat");
+    assert_eq!(chat.config.model_provider_id, "deepseek");
+}
+
+#[test]
+fn set_model_provider_handles_unknown_provider_gracefully() {
+    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+
+    // Store original values (for documentation, not used in assertions)
+    let _original_model = chat.config.model.clone();
+    let _original_provider_id = chat.config.model_provider_id.clone();
+
+    // Try to set unknown provider
+    chat.set_model_provider("unknown-provider");
+
+    // Should update both provider ID and model even for unknown provider
+    assert_eq!(chat.config.model, "gpt-5"); // Default model for unknown providers
+    assert_eq!(chat.config.model_provider_id, "unknown-provider");
+}

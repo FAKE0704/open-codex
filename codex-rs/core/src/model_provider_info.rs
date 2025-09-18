@@ -511,4 +511,30 @@ env_http_headers = { "X-Example-Env-Header" = "EXAMPLE_ENV_VAR" }
             );
         }
     }
+
+    #[test]
+    fn test_deserialize_deepseek_model_provider_toml() {
+        let deepseek_provider_toml = r#"
+name = "DeepSeek"
+base_url = "https://api.deepseek.com/v1"
+env_key = "DEEPSEEK_API_KEY"
+wire_api = "chat"
+        "#;
+        let expected_provider = ModelProviderInfo {
+            name: "DeepSeek".into(),
+            base_url: Some("https://api.deepseek.com/v1".into()),
+            env_key: Some("DEEPSEEK_API_KEY".into()),
+            env_key_instructions: None,
+            wire_api: WireApi::Chat,
+            query_params: None,
+            http_headers: None,
+            env_http_headers: None,
+            request_max_retries: None,
+            stream_max_retries: None,
+            stream_idle_timeout_ms: None,
+            requires_openai_auth: false,
+        };
+        let provider: ModelProviderInfo = toml::from_str(deepseek_provider_toml).unwrap();
+        assert_eq!(expected_provider, provider);
+    }
 }
